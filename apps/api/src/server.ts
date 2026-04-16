@@ -15,6 +15,7 @@ import { settingsRouter } from "./routes/settings.routes.js";
 import { setupRouter } from "./routes/setup.routes.js";
 import { createSetupGuard } from "./services/auth.service.js";
 import { createCurrentUserMiddleware } from "./services/authorization.service.js";
+import { createCorsOptions } from "./services/cors.service.js";
 import { skillRouter } from "./routes/skill.routes.js";
 import { ensureOauth2ProxyConfig } from "./services/setup.service.js";
 import { systemRouter } from "./routes/system.routes.js";
@@ -27,7 +28,7 @@ import { registerShellServer } from "./services/shell.service.js";
 const app = express();
 
 app.set("trust proxy", 1);
-app.use(cors());
+app.use(cors(createCorsOptions()));
 app.use(express.json());
 app.use(morgan("dev"));
 
