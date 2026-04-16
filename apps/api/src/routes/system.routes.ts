@@ -10,11 +10,7 @@ import { getAppSettings } from "../services/settings.service.js";
 export const systemRouter = Router();
 
 systemRouter.get("/health", (_request, response) => {
-  response.json({
-    ok: true,
-    managedNetwork: env.MANAGED_NETWORK,
-    dockerSocketPath: env.DOCKER_SOCKET_PATH,
-  });
+  response.json({ ok: true });
 });
 
 systemRouter.get("/summary", createGlobalPermissionGuard(["settings.read"]), async (_request, response) => {
