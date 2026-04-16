@@ -19,6 +19,41 @@ type ShellPingMessage = {
   type: "ping";
 };
 
+function normalizeForwardedHeader(value: string | string[] | undefined) {
+  if (Array.isArray(value)) {
+    return value[0]?.split(",")[0]?.trim() ?? "";
+  }
+
+  return value?.split(",")[0]?.trim() ?? "";
+}
+
+function getRequestOrigin(request: IncomingMessage) {
+  const protocol = normalizeForwardedHeader(request.headers["x-forwarded-proto"]) || "http";
+  const host = normalizeForwardedHeader(request.headers["x-forwarded-host"])
+    || normalizeForwardedHeader(request.headers.host);
+
+  if (!host) {
+    return null;
+  }
+
+  return `${protocol}://${host}`.toLowerCase();
+}
+
+function hasAllowedWebSocketOrigin(request: IncomingMessage) {
+  const originHeader = normalizeForwardedHeader(request.headers.origin);
+  const requestOrigin = getRequestOrigin(request);
+
+  if (!originHeader || !requestOrigin) {
+    return false;
+  }
+
+  try {
+    return new URL(originHeader).origin.toLowerCase() === requestOrigin;
+  } catch {
+    return false;
+  }
+}
+
 function pickShell(commandLine?: string[] | null) {
   if (commandLine?.some((entry) => entry.includes("bash"))) {
     return "/bin/bash";
@@ -66,9 +101,23 @@ export function registerShellServer(server: import("node:http").Server) {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on("upgrade", async (request: IncomingMessage, socket, head) => {
-    const url = new URL(request.url ?? "", `http://${request.headers.host}`);
+    const requestOrigin = getRequestOrigin(request);
+
+    if (!requestOrigin) {
+      socket.write("HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\n\r\nMissing request host");
+      socket.destroy();
+      return;
+    }
+
+    const url = new URL(request.url ?? "", requestOrigin);
 
     if (!url.pathname.startsWith("/api/instances/") || !url.pathname.endsWith("/shell")) {
+      return;
+    }
+
+    if (!hasAllowedWebSocketOrigin(request)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nInvalid WebSocket origin");
+      socket.destroy();
       return;
     }
 
