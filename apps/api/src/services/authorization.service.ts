@@ -509,6 +509,34 @@ export function filterInstancesForAuthorizedUser<T extends { id: string }>(reque
   );
 }
 
+export function serializeInstanceForAuthorizedUser<
+  T extends {
+    id: string;
+    dashboardAuthToken?: string | null;
+    externalAccess?: Array<{ kind: string; enabled: boolean }>;
+  },
+>(
+  request: Request,
+  instance: T,
+): Omit<T, "dashboardAuthToken"> & { dashboardAuthToken?: string | null; canOpenDashboard: boolean } {
+  const context = requireAuthorizationContext(request);
+  const canOpenDashboard = hasPermission(context, "instance", instance.id, ["instance.dashboard.open"]);
+  const hasEnabledDashboardAccess = instance.externalAccess?.some((access) => access.kind === "dashboard" && access.enabled) ?? false;
+
+  if (canOpenDashboard && hasEnabledDashboardAccess) {
+    return {
+      ...instance,
+      canOpenDashboard,
+    };
+  }
+
+  const { dashboardAuthToken: _dashboardAuthToken, ...rest } = instance;
+  return {
+    ...rest,
+    canOpenDashboard,
+  };
+}
+
 export function getCurrentUserSummary(request: Request) {
   const context = requireAuthorizationContext(request);
   return {

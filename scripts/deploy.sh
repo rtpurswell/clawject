@@ -273,4 +273,3 @@ run_docker compose up -d --build
 
 echo "Local deployment complete."
 echo "Open http://localhost to use Clawject."
-echo "Traefik dashboard: http://localhost:8080"

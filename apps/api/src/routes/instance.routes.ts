@@ -5,6 +5,7 @@ import {
   createGlobalPermissionGuard,
   createInstancePermissionGuard,
   filterInstancesForAuthorizedUser,
+  serializeInstanceForAuthorizedUser,
 } from "../services/authorization.service.js";
 import {
   completeInstanceCodexOauth,
@@ -45,13 +46,17 @@ const removeDataQuerySchema = z
 
 instanceRouter.get("/", async (_request, response) => {
   const instances = await listInstances();
-  response.json(filterInstancesForAuthorizedUser(_request, instances));
+  response.json(
+    filterInstancesForAuthorizedUser(_request, instances).map((instance) =>
+      serializeInstanceForAuthorizedUser(_request, instance),
+    ),
+  );
 });
 
 instanceRouter.post("/", createGlobalPermissionGuard(["instances.create"]), async (request, response) => {
   const payload = createInstanceSchema.parse(request.body);
   const instance = await createInstance(payload);
-  response.status(201).json(instance);
+  response.status(201).json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.post("/oauth/:provider/start", createGlobalPermissionGuard(["instances.create"]), async (request, response) => {
@@ -77,7 +82,7 @@ instanceRouter.post("/:id/start", createInstancePermissionGuard((request) => Str
   if (!instance) {
     return response.status(404).json({ message: "Instance not found" });
   }
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.post("/:id/stop", createInstancePermissionGuard((request) => String(request.params.id), ["instance.lifecycle"]), async (request, response) => {
@@ -85,7 +90,7 @@ instanceRouter.post("/:id/stop", createInstancePermissionGuard((request) => Stri
   if (!instance) {
     return response.status(404).json({ message: "Instance not found" });
   }
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.post("/:id/restart", createInstancePermissionGuard((request) => String(request.params.id), ["instance.lifecycle"]), async (request, response) => {
@@ -93,7 +98,7 @@ instanceRouter.post("/:id/restart", createInstancePermissionGuard((request) => S
   if (!instance) {
     return response.status(404).json({ message: "Instance not found" });
   }
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.patch("/:id/external-access", createInstancePermissionGuard((request) => String(request.params.id), ["instance.external-access.update"]), async (request, response) => {
@@ -104,7 +109,7 @@ instanceRouter.patch("/:id/external-access", createInstancePermissionGuard((requ
     return response.status(404).json({ message: "Instance not found" });
   }
 
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.post("/:id/external-access/custom", createInstancePermissionGuard((request) => String(request.params.id), ["instance.external-access.update"]), async (request, response) => {
@@ -115,7 +120,7 @@ instanceRouter.post("/:id/external-access/custom", createInstancePermissionGuard
     return response.status(404).json({ message: "Instance not found" });
   }
 
-  response.status(201).json(instance);
+  response.status(201).json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.patch("/:id/external-access/custom/:accessId", createInstancePermissionGuard((request) => String(request.params.id), ["instance.external-access.update"]), async (request, response) => {
@@ -126,7 +131,7 @@ instanceRouter.patch("/:id/external-access/custom/:accessId", createInstancePerm
     return response.status(404).json({ message: "Instance or external access not found" });
   }
 
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.delete("/:id/external-access/custom/:accessId", createInstancePermissionGuard((request) => String(request.params.id), ["instance.external-access.update"]), async (request, response) => {
@@ -136,7 +141,7 @@ instanceRouter.delete("/:id/external-access/custom/:accessId", createInstancePer
     return response.status(404).json({ message: "Instance or external access not found" });
   }
 
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });
 
 instanceRouter.get("/:id/logs", createInstancePermissionGuard((request) => String(request.params.id), ["instance.logs.read"]), async (request, response) => {
@@ -195,5 +200,5 @@ instanceRouter.delete("/:id", createInstancePermissionGuard((request) => String(
   if (!instance) {
     return response.status(404).json({ message: "Instance not found" });
   }
-  response.json(instance);
+  response.json(serializeInstanceForAuthorizedUser(request, instance));
 });

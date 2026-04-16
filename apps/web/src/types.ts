@@ -58,6 +58,7 @@ export type Instance = {
   status: string;
   openClawVersion?: string | null;
   dashboardAuthToken?: string | null;
+  canOpenDashboard?: boolean;
   createdAt: string;
   updatedAt: string;
   runtime?: {

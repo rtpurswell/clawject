@@ -79,7 +79,7 @@ function CustomAccessEditor({
         <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} disabled={readOnly || saving} />
         <span>Enabled</span>
       </label>
-      <p>URL: <a href={getAccessUrl(instance, access)} target="_blank" rel="noreferrer">{getAccessUrl(instance, access)}</a></p>
+      <p>URL: <a href={getAccessUrl(instance, access) ?? ""} target="_blank" rel="noreferrer">{getAccessUrl(instance, access)}</a></p>
       <div className="button-row">
         <button type="submit" disabled={readOnly || saving}>{saving ? "Saving..." : "Save"}</button>
         <button type="button" className="danger" onClick={() => void onDelete(instance.id, access.id)} disabled={readOnly || saving}>Delete</button>
@@ -156,7 +156,15 @@ export function ExternalAccessPanel({
           Target Port
           <input value={dashboardTargetPort} onChange={(event) => setDashboardTargetPort(event.target.value)} inputMode="numeric" disabled={readOnly || savingKey === instance.id} />
         </label>
-        <p>URL: {dashboardAccess ? (dashboardEnabled ? <a href={getAccessUrl(instance, dashboardAccess)} target="_blank" rel="noreferrer">{getAccessUrl(instance, dashboardAccess)}</a> : "disabled") : "unavailable"}</p>
+        <p>
+          URL: {dashboardAccess
+            ? (dashboardEnabled
+              ? (instance.canOpenDashboard
+                ? <a href={getAccessUrl(instance, dashboardAccess) ?? ""} target="_blank" rel="noreferrer">{getAccessUrl(instance, dashboardAccess)}</a>
+                : "hidden without dashboard access")
+              : "disabled")
+            : "unavailable"}
+        </p>
         <div className="button-row">
           <button type="submit" disabled={readOnly || savingKey === instance.id}>{savingKey === instance.id ? "Saving..." : "Save Dashboard"}</button>
         </div>

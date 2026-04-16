@@ -15,7 +15,7 @@ type Props = {
 function getExternalAccessUrl(instance: Instance) {
   const dashboardAccess = instance.externalAccess.find((access) => access.kind === "dashboard");
 
-  if (!dashboardAccess?.enabled) {
+  if (!dashboardAccess?.enabled || !instance.canOpenDashboard) {
     return null;
   }
 

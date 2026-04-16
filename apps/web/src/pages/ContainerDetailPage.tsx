@@ -61,7 +61,7 @@ export function ContainerDetailPage({ instanceId }: Props) {
 
   const currentInstance = instance;
   const dashboardAccess = currentInstance.externalAccess.find((access) => access.kind === "dashboard");
-  const externalAccessUrl = dashboardAccess?.enabled
+  const externalAccessUrl = dashboardAccess?.enabled && currentInstance.canOpenDashboard
     ? getAccessUrl(currentInstance, dashboardAccess)
     : null;
 

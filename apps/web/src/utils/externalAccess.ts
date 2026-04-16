@@ -26,6 +26,10 @@ export function getAccessUrl(instance: Instance, access: InstanceExternalAccess)
   const url = new URL(`${getDefaultOrigin()}/${pathname}`);
 
   if (access.kind === "dashboard") {
+    if (!instance.canOpenDashboard) {
+      return null;
+    }
+
     url.searchParams.set("gatewayUrl", getGatewayUrl(url));
 
     if (instance.dashboardAuthToken) {

@@ -73,6 +73,7 @@ export type OpenClawInstance = {
   status: "created" | "running" | "stopped" | "missing" | "error";
   openClawVersion?: string | null;
   dashboardAuthToken?: string | null;
+  canOpenDashboard?: boolean;
   createdAt: string;
   updatedAt: string;
 };
