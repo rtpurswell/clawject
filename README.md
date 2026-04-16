@@ -44,7 +44,7 @@ For local app-only development:
 - Brand-new managed instance volumes are seeded from the Docker volume `clawject-instance-template` before the container starts; its initial contents come from `apps/api/src/templates/managed-drive`, including `workspace/AGENTS.md`, `SOUL.md`, `TOOLS.md`, `IDENTITY.md`, and `USER.md`
 - Each new instance also gets the shared Docker volume `clawject-shared-skills` mounted read-only at `/clawject/shared-skills`
 - On boot, the API reconciles any existing `clawject.managed=true` containers from Docker back into SQLite so the dashboard can recover after redeploys
-- `apps/api/.env` can include `CLAWJECT_SSH_PASSWORD`, which the deploy script uses for `sshpass` authentication and remote `sudo` when available; otherwise it falls back to normal `ssh`/`sudo` prompts
+- `apps/api/.env` can include `DEPLOY_HOST` for the remote server IP or hostname and `CLAWJECT_SSH_PASSWORD` for optional non-interactive SSH authentication
 
 ## Deployment
 
@@ -58,7 +58,7 @@ For a full clean redeploy that wipes Clawject state first:
 
 Defaults:
 
-- Host: `207.148.9.250`
+- Host: `apps/api/.env -> DEPLOY_HOST` (default `207.148.9.250`)
 - User: `clawject`
 - Remote app dir: `/home/clawject/clawject`
 
@@ -67,4 +67,5 @@ Traefik stores Let's Encrypt state in the Docker volume `clawject-traefik-acme`,
 
 Override them with `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH`, or `DEPLOY_RESET_ALL=true` if needed.
 If `sshpass` is not installed locally, the script will use standard `ssh` authentication instead.
+The remote deploy script prompts once at startup for the remote `sudo` password and reuses that value for privileged operations during the deploy.
 For a non-root deploy user, the remote host should either already have Docker installed and accessible, or the user should have `sudo` rights for Docker installation and startup.

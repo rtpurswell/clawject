@@ -12,7 +12,8 @@ services:
       - ./infra/traefik/dynamic:/etc/traefik/dynamic
       - traefik-acme:/etc/traefik/acme
     networks:
-      - clawject
+      - control-plane
+      - managed
 
   oauth2-proxy:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
@@ -25,7 +26,7 @@ services:
     volumes:
       - ./apps/api/data:/config
     networks:
-      - clawject
+      - control-plane
 
   redis:
     image: redis:7-alpine
@@ -37,7 +38,7 @@ services:
     volumes:
       - redis-data:/data
     networks:
-      - clawject
+      - control-plane
 
   api:
     build:
@@ -54,8 +55,10 @@ services:
       - shared-skills:/app/shared-skills
       - ./infra/traefik/dynamic:/etc/traefik/dynamic
       - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "4000"
     networks:
-      - clawject
+      - control-plane
 
   web:
     build:
@@ -65,10 +68,12 @@ services:
     depends_on:
       - api
     networks:
-      - clawject
+      - control-plane
 
 networks:
-  clawject:
+  control-plane:
+    name: clawject-control-plane
+  managed:
     external: true
     name: clawject
 

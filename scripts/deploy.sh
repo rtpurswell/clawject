@@ -199,9 +199,15 @@ MANAGED_NETWORK=clawject
 MANAGED_DRIVE_TEMPLATE_VOLUME=clawject-instance-template
 OAUTH2_PROXY_IMAGE=quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
 OAUTH2_PROXY_CONFIG_PATH=/app/data/oauth2-proxy.cfg
+TRAEFIK_PROXY_SHARED_SECRET=change-me-to-a-long-random-secret
 TRAEFIK_DYNAMIC_CONFIG_PATH=/etc/traefik/dynamic/openclaw-routes.yml
 EOF
     echo "Created apps/api/.env with local Docker defaults."
+  fi
+
+  if ! grep -q '^TRAEFIK_PROXY_SHARED_SECRET=' "$ROOT_DIR/apps/api/.env"; then
+    printf '\nTRAEFIK_PROXY_SHARED_SECRET=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 48)" >> "$ROOT_DIR/apps/api/.env"
+    echo "Added TRAEFIK_PROXY_SHARED_SECRET to apps/api/.env."
   fi
 
   if [[ ! -f "$ROOT_DIR/apps/web/.env" ]]; then

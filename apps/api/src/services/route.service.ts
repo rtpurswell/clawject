@@ -120,6 +120,7 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
       headers: {
         customRequestHeaders: {
           "X-Clawject-Authenticated": "true",
+          "X-Clawject-Proxy-Secret": env.TRAEFIK_PROXY_SHARED_SECRET,
         },
       },
     };

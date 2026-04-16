@@ -17,6 +17,7 @@ const envSchema = z.object({
   SHARED_SKILLS_VOLUME: z.string().default("clawject-shared-skills"),
   SHARED_SKILLS_API_PATH: z.string().default("/app/shared-skills"),
   SHARED_SKILLS_MOUNT_PATH: z.string().default("/clawject/shared-skills"),
+  TRAEFIK_PROXY_SHARED_SECRET: z.string().min(32, "TRAEFIK_PROXY_SHARED_SECRET must be set to a long random value."),
   TRAEFIK_DYNAMIC_CONFIG_PATH: z.string().default(
     path.resolve(process.cwd(), "../../infra/traefik/dynamic/openclaw-routes.yml"),
   ),

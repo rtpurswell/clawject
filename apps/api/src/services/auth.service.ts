@@ -1,16 +1,12 @@
 import type { IncomingHttpHeaders } from "node:http";
 import type { RequestHandler } from "express";
 
+import { env } from "../config/env.js";
 import { getStoredAppAuthSettings } from "../utils/database.js";
 
 const AUTH_MARKER_HEADER = "x-clawject-authenticated";
 const AUTH_MARKER_VALUE = "true";
-const FORWARDED_IDENTITY_HEADERS = [
-  "x-auth-request-email",
-  "x-auth-request-user",
-  "x-forwarded-email",
-  "x-forwarded-user",
-] as const;
+const AUTH_PROXY_SECRET_HEADER = "x-clawject-proxy-secret";
 
 function normalizeHeaderValue(value: string | string[] | undefined) {
   if (Array.isArray(value)) {
@@ -18,6 +14,14 @@ function normalizeHeaderValue(value: string | string[] | undefined) {
   }
 
   return value?.trim().toLowerCase() ?? "";
+}
+
+function readHeaderValue(value: string | string[] | undefined) {
+  if (Array.isArray(value)) {
+    return value[0]?.trim() ?? "";
+  }
+
+  return value?.trim() ?? "";
 }
 
 export async function isAuthProtectionEnabled() {
@@ -30,11 +34,10 @@ export async function hasTrustedAuthMarker(headers: IncomingHttpHeaders) {
     return false;
   }
 
-  if (normalizeHeaderValue(headers[AUTH_MARKER_HEADER]) === AUTH_MARKER_VALUE) {
-    return true;
-  }
+  const marker = normalizeHeaderValue(headers[AUTH_MARKER_HEADER]);
+  const proxySecret = readHeaderValue(headers[AUTH_PROXY_SECRET_HEADER]);
 
-  return FORWARDED_IDENTITY_HEADERS.some((headerName) => normalizeHeaderValue(headers[headerName]).length > 0);
+  return marker === AUTH_MARKER_VALUE && proxySecret === env.TRAEFIK_PROXY_SHARED_SECRET;
 }
 
 export function createAuthGuard(options?: { exemptPaths?: string[]; exemptPrefixes?: string[] }): RequestHandler {

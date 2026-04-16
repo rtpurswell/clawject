@@ -51,6 +51,7 @@ DEPLOY_USER="${DEPLOY_USER:-clawject}"
 DEPLOY_PATH="${DEPLOY_PATH:-/home/$DEPLOY_USER/clawject}"
 SSH_PASSWORD="${CLAWJECT_SSH_PASSWORD:-}"
 GRANT_DOCKER_VOLUME_ACCESS="${GRANT_DOCKER_VOLUME_ACCESS:-true}"
+REMOTE_SUDO_PASSWORD=""
 
 if ! command -v tar >/dev/null 2>&1; then
   echo "tar is required locally to package the app for deployment."
@@ -94,6 +95,18 @@ cleanup() {
 
 trap cleanup EXIT
 
+prompt_for_sudo_password() {
+  local prompt_target="/dev/tty"
+
+  if [[ ! -r "$prompt_target" ]]; then
+    echo "Unable to prompt for the remote sudo password because /dev/tty is unavailable."
+    exit 1
+  fi
+
+  read -r -s -p "Remote sudo password (leave blank if not needed): " REMOTE_SUDO_PASSWORD <"$prompt_target"
+  printf '\n' >"$prompt_target"
+}
+
 run_ssh() {
   if [[ "$SSH_MODE" == "sshpass" ]]; then
     sshpass -p "$SSH_PASSWORD" ssh "${SSH_OPTS[@]}" "$@"
@@ -108,14 +121,16 @@ run_ssh() {
   ssh "${SSH_OPTS[@]}" "$@"
 }
 
+prompt_for_sudo_password
+
 echo "Preparing remote host $REMOTE_TARGET..."
-run_ssh "$REMOTE_TARGET" "DEPLOY_PATH='$DEPLOY_PATH' RESET_ALL='$RESET_ALL' SSH_PASSWORD='$SSH_PASSWORD' bash -s" <<'EOF'
+run_ssh "$REMOTE_TARGET" "$(printf "DEPLOY_PATH=%q RESET_ALL=%q REMOTE_SUDO_PASSWORD=%q bash -s" "$DEPLOY_PATH" "$RESET_ALL" "$REMOTE_SUDO_PASSWORD")" <<'EOF'
 set -euo pipefail
 
 DEPLOY_PATH="${DEPLOY_PATH:?}"
 PERSISTENT_DATA_DIR="$DEPLOY_PATH/apps/api/data"
 RESET_ALL="${RESET_ALL:-false}"
-SSH_PASSWORD="${SSH_PASSWORD:-}"
+REMOTE_SUDO_PASSWORD="${REMOTE_SUDO_PASSWORD:-}"
 
 SUDO=""
 if command -v sudo >/dev/null 2>&1; then
@@ -133,8 +148,8 @@ run_sudo() {
     exit 1
   fi
 
-  if [[ -n "$SSH_PASSWORD" ]]; then
-    printf '%s\n' "$SSH_PASSWORD" | sudo -S -p '' "$@"
+  if [[ -n "$REMOTE_SUDO_PASSWORD" ]]; then
+    printf '%s\n' "$REMOTE_SUDO_PASSWORD" | sudo -S -p '' "$@"
   else
     sudo "$@"
   fi
@@ -202,11 +217,11 @@ tar \
 run_ssh "$REMOTE_TARGET" "tar -xzf - -C '$DEPLOY_PATH'"
 
 echo "Installing dependencies and starting services..."
-run_ssh "$REMOTE_TARGET" "DEPLOY_PATH='$DEPLOY_PATH' SSH_PASSWORD='$SSH_PASSWORD' GRANT_DOCKER_VOLUME_ACCESS='$GRANT_DOCKER_VOLUME_ACCESS' RESET_ALL='$RESET_ALL' bash -s" <<'EOF'
+run_ssh "$REMOTE_TARGET" "$(printf "DEPLOY_PATH=%q REMOTE_SUDO_PASSWORD=%q GRANT_DOCKER_VOLUME_ACCESS=%q RESET_ALL=%q bash -s" "$DEPLOY_PATH" "$REMOTE_SUDO_PASSWORD" "$GRANT_DOCKER_VOLUME_ACCESS" "$RESET_ALL")" <<'EOF'
 set -euo pipefail
 
 DEPLOY_PATH="${DEPLOY_PATH:-/home/clawject/clawject}"
-SSH_PASSWORD="${SSH_PASSWORD:-}"
+REMOTE_SUDO_PASSWORD="${REMOTE_SUDO_PASSWORD:-}"
 TMP_DOCKER_GPG="${TMP_DOCKER_GPG:-/tmp/clawject-docker.gpg.asc}"
 GRANT_DOCKER_VOLUME_ACCESS="${GRANT_DOCKER_VOLUME_ACCESS:-true}"
 RESET_ALL="${RESET_ALL:-false}"
@@ -228,8 +243,8 @@ run_sudo() {
     exit 1
   fi
 
-  if [[ -n "$SSH_PASSWORD" ]]; then
-    printf '%s\n' "$SSH_PASSWORD" | sudo -S -p '' "$@"
+  if [[ -n "$REMOTE_SUDO_PASSWORD" ]]; then
+    printf '%s\n' "$REMOTE_SUDO_PASSWORD" | sudo -S -p '' "$@"
   else
     sudo "$@"
   fi
@@ -282,12 +297,12 @@ run_docker() {
     return
   fi
 
-  if [[ -z "$SSH_PASSWORD" ]]; then
+  if [[ -z "$REMOTE_SUDO_PASSWORD" ]]; then
     sudo docker "$@"
     return
   fi
 
-  printf '%s\n' "$SSH_PASSWORD" | "${DOCKER_CMD[@]}" "$@"
+  printf '%s\n' "$REMOTE_SUDO_PASSWORD" | "${DOCKER_CMD[@]}" "$@"
 }
 
 reset_remote_state() {
@@ -318,6 +333,10 @@ reset_remote_state() {
 
 if [[ "$RESET_ALL" == "true" ]]; then
   reset_remote_state
+fi
+
+if [[ -f "$DEPLOY_PATH/apps/api/.env" ]] && ! grep -q '^TRAEFIK_PROXY_SHARED_SECRET=' "$DEPLOY_PATH/apps/api/.env"; then
+  printf '\nTRAEFIK_PROXY_SHARED_SECRET=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 48)" >> "$DEPLOY_PATH/apps/api/.env"
 fi
 
 if ! run_docker network inspect clawject >/dev/null 2>&1; then
