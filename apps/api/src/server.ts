@@ -17,7 +17,7 @@ import { createSetupGuard } from "./services/auth.service.js";
 import { createCurrentUserMiddleware } from "./services/authorization.service.js";
 import { createCorsOptions } from "./services/cors.service.js";
 import { skillRouter } from "./routes/skill.routes.js";
-import { ensureOauth2ProxyConfig } from "./services/setup.service.js";
+import { ensureBootstrapSetupToken, ensureOauth2ProxyConfig } from "./services/setup.service.js";
 import { systemRouter } from "./routes/system.routes.js";
 import { reconcileInstances } from "./services/instance.service.js";
 import { refreshTraefikRoutes } from "./services/route.service.js";
@@ -68,6 +68,7 @@ const server = http.createServer(app);
 registerShellServer(server);
 
 async function bootstrap() {
+  await ensureBootstrapSetupToken();
   await ensureOauth2ProxyConfig();
   await reconcileInstances();
   await listSharedSkills();

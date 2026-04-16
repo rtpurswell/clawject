@@ -129,6 +129,7 @@ export const api = {
   configureOauthSetup: (body: {
     provider: "oidc";
     customDomain: string;
+    setupToken?: string;
     oidcIssuerUrl: string;
     oidcEmailClaim: string;
     clientId: string;

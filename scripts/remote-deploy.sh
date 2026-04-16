@@ -382,4 +382,11 @@ run_docker compose down || true
 run_docker compose up -d --build
 EOF
 
+SETUP_TOKEN="$(run_ssh "$REMOTE_TARGET" "tr -d '\r\n' < '$DEPLOY_PATH/apps/api/data/bootstrap-token.txt' 2>/dev/null || true")"
+
 echo "Deployment complete."
+if [[ -n "$SETUP_TOKEN" ]]; then
+  echo "Setup URL: http://$DEPLOY_HOST/setup?setupToken=$SETUP_TOKEN"
+else
+  echo "Setup URL: http://$DEPLOY_HOST/setup"
+fi

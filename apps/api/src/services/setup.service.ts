@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -9,6 +9,8 @@ import { ensureDir } from "../utils/fileStore.js";
 import { getStoredAppAuthSettings, getStoredAppSettings, saveAppSettings, saveStoredAppAuthSettings } from "../utils/database.js";
 import { refreshTraefikRoutes } from "./route.service.js";
 import { restartComposeService } from "./docker.service.js";
+
+const bootstrapTokenFilePath = path.join(env.DATA_DIR, "bootstrap-token.txt");
 
 function normalizeDomainList(values: string[]) {
   return [...new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean))];
@@ -44,6 +46,7 @@ const cookieHostnameSchema = z
 export const updateAuthSetupSchema = z.object({
   provider: z.literal("oidc").default("oidc"),
   customDomain: z.union([customDomainSchema, z.literal("")]).optional().default(""),
+  setupToken: z.string().trim().optional().default(""),
   oidcIssuerUrl: z.string().trim().url("Enter a valid OIDC issuer URL."),
   oidcEmailClaim: z.string().trim().min(1, "Enter the OIDC claim name to use for email or user identity.").default("email"),
   clientId: z.string().trim().min(1, "Client ID is required."),
@@ -71,9 +74,13 @@ function getDefaultDomainLists(customDomain: string) {
 
 export async function getSetupStatus(currentIp?: string | null) {
   const settings = await getStoredAppSettings();
+  const setupRequired = !settings.auth.configured;
+  const bootstrapToken = setupRequired ? await ensureBootstrapSetupToken() : null;
+
   return {
-    setupRequired: !settings.auth.configured,
+    setupRequired,
     authAvailable: true,
+    setupTokenRequired: Boolean(bootstrapToken),
     settings: {
       ...settings,
       currentIp: currentIp ?? settings.currentIp ?? null,
@@ -129,6 +136,10 @@ function generateCookieSecret() {
   return randomBytes(32).toString("hex").slice(0, 32);
 }
 
+function generateBootstrapToken() {
+  return randomBytes(24).toString("hex");
+}
+
 function isValidCookieSecret(secret: string | null | undefined): secret is string {
   if (!secret) {
     return false;
@@ -143,6 +154,79 @@ function getUsableCookieSecret(secret: string | null | undefined): string {
   }
 
   return generateCookieSecret();
+}
+
+async function readBootstrapToken() {
+  try {
+    return (await fs.readFile(bootstrapTokenFilePath, "utf8")).trim() || null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+async function writeBootstrapToken(token: string) {
+  await ensureDir(path.dirname(bootstrapTokenFilePath));
+  await fs.writeFile(bootstrapTokenFilePath, `${token}\n`, { mode: 0o600 });
+}
+
+async function deleteBootstrapToken() {
+  try {
+    await fs.unlink(bootstrapTokenFilePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw error;
+    }
+  }
+}
+
+function tokensMatch(expected: string, received: string) {
+  const expectedBuffer = Buffer.from(expected, "utf8");
+  const receivedBuffer = Buffer.from(received, "utf8");
+
+  if (expectedBuffer.length !== receivedBuffer.length) {
+    return false;
+  }
+
+  return timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+
+async function requireValidBootstrapToken(inputToken: string | null | undefined) {
+  const storedToken = await ensureBootstrapSetupToken();
+
+  if (!storedToken) {
+    throw new Error("The one-time setup token is unavailable. Regenerate it on the server and try again.");
+  }
+
+  const normalizedInput = inputToken?.trim() ?? "";
+  if (!normalizedInput) {
+    throw new Error("Enter the one-time setup token from the server before enabling sign-in.");
+  }
+
+  if (!tokensMatch(storedToken, normalizedInput)) {
+    throw new Error("The one-time setup token is invalid.");
+  }
+}
+
+export async function ensureBootstrapSetupToken() {
+  const auth = await getStoredAppAuthSettings();
+
+  if (auth.configured && auth.clientSecret) {
+    await deleteBootstrapToken();
+    return null;
+  }
+
+  const existingToken = await readBootstrapToken();
+  if (existingToken) {
+    return existingToken;
+  }
+
+  const token = generateBootstrapToken();
+  await writeBootstrapToken(token);
+  return token;
 }
 
 export async function ensureOauth2ProxyConfig() {
@@ -167,6 +251,8 @@ export async function ensureOauth2ProxyConfig() {
 }
 
 export async function configureOauthSetup(input: z.infer<typeof updateAuthSetupSchema>) {
+  await requireValidBootstrapToken(input.setupToken);
+
   const current = await getStoredAppAuthSettings();
   const settings = await getStoredAppSettings();
   const defaultDomains = getDefaultDomainLists(input.customDomain);
@@ -202,6 +288,7 @@ export async function configureOauthSetup(input: z.infer<typeof updateAuthSetupS
   await writeOauth2ProxyConfig(next);
   await refreshTraefikRoutes();
   await restartComposeService("oauth2-proxy");
+  await deleteBootstrapToken();
 
   return getStoredAppSettings();
 }

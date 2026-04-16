@@ -313,6 +313,7 @@ function useAppDataValue() {
       configureOauthSetup: async (payload: {
         provider: "oidc";
         customDomain: string;
+        setupToken?: string;
         oidcIssuerUrl: string;
         oidcEmailClaim: string;
         clientId: string;

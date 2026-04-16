@@ -260,6 +260,38 @@ ensure_docker_resources() {
     alpine sh -c 'touch /acme/acme.json && chmod 600 /acme/acme.json'
 }
 
+get_setup_token() {
+  local token_file="$ROOT_DIR/apps/api/data/bootstrap-token.txt"
+
+  if [[ -f "$token_file" ]]; then
+    tr -d '\r\n' < "$token_file"
+  fi
+}
+
+get_server_setup_host() {
+  local configured_host=""
+  local env_file="$ROOT_DIR/apps/api/.env"
+
+  if [[ -f "$env_file" ]]; then
+    configured_host="$(grep -E '^DEPLOY_HOST=' "$env_file" | tail -n 1 | cut -d= -f2- || true)"
+  fi
+
+  if [[ -n "$configured_host" ]]; then
+    printf '%s\n' "$configured_host"
+    return
+  fi
+
+  local detected_host=""
+  detected_host="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+
+  if [[ -n "$detected_host" ]]; then
+    printf '%s\n' "$detected_host"
+    return
+  fi
+
+  printf '%s\n' "localhost"
+}
+
 ensure_env_files
 
 if [[ "$RESET_ALL" == "true" ]]; then
@@ -271,5 +303,13 @@ ensure_docker_resources
 echo "Building and starting the local Clawject stack..."
 run_docker compose up -d --build
 
+SETUP_TOKEN="$(get_setup_token)"
+SETUP_HOST="$(get_server_setup_host)"
+
 echo "Local deployment complete."
 echo "Open http://localhost to use Clawject."
+if [[ -n "$SETUP_TOKEN" ]]; then
+  echo "Setup URL: http://$SETUP_HOST/setup?setupToken=$SETUP_TOKEN"
+else
+  echo "Setup URL: http://$SETUP_HOST/setup"
+fi

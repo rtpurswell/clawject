@@ -180,6 +180,7 @@ export type AppSettings = {
 export type AppSetupStatus = {
   setupRequired: boolean;
   authAvailable: boolean;
+  setupTokenRequired: boolean;
   settings: AppSettings;
 };
 

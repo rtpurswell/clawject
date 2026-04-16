@@ -23,6 +23,14 @@ function buildDefaultRedirectUrl(hostname?: string | null) {
   return new URL("/oauth2/callback", window.location.origin).toString();
 }
 
+function readSetupTokenFromUrl() {
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  return new URLSearchParams(window.location.search).get("setupToken")?.trim() ?? "";
+}
+
 export function SetupPage() {
   const {
     settings,
@@ -32,8 +40,10 @@ export function SetupPage() {
     submittingAuthSetup,
     configureOauthSetup,
   } = useAppData();
+  const setupTokenFromUrl = useMemo(() => readSetupTokenFromUrl(), []);
 
   const [customDomain, setCustomDomain] = useState(settings?.customDomain ?? "");
+  const [setupToken, setSetupToken] = useState(setupTokenFromUrl);
   const [oidcIssuerUrl, setOidcIssuerUrl] = useState(settings?.auth.oidcIssuerUrl ?? "");
   const [oidcEmailClaim, setOidcEmailClaim] = useState(settings?.auth.oidcEmailClaim ?? "email");
   const [clientId, setClientId] = useState(settings?.auth.clientId ?? "");
@@ -83,6 +93,7 @@ export function SetupPage() {
       await configureOauthSetup({
         provider: "oidc",
         customDomain: customDomain.trim(),
+        setupToken: setupToken.trim(),
         oidcIssuerUrl: oidcIssuerUrl.trim(),
         oidcEmailClaim: oidcEmailClaim.trim(),
         clientId: clientId.trim(),
@@ -114,6 +125,16 @@ export function SetupPage() {
       </div>
 
       <form className="setup-form" onSubmit={handleSubmit}>
+        <label>
+          One-time setup token
+          <input
+            value={setupToken}
+            onChange={(event) => setSetupToken(event.target.value)}
+            placeholder="Paste the setup token from the server"
+            disabled={loading || submitting}
+          />
+        </label>
+
         <label>
           Public hostname
           <input
@@ -219,6 +240,7 @@ export function SetupPage() {
           <strong>What happens after save</strong>
           <p>The API writes a fresh `oauth2-proxy` config file, restarts the proxy container, refreshes Traefik routes, and then sends you into the sign-in flow.</p>
           <p>Use the same hostname here that you registered in your identity provider for the callback URL.</p>
+          <p>{setupTokenFromUrl ? "This page was opened with the one-time setup token already filled in." : "Get the one-time setup token from the server or use the setup URL printed by the deploy script."}</p>
         </div>
 
         {(error || actionError) ? <p className="error-banner">{actionError ?? error}</p> : null}
