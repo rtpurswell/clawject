@@ -40,6 +40,7 @@ const OAUTH2_ROUTER_PRIORITY = 1500;
 const OAUTH2_DOMAIN_TLS_ROUTER_PRIORITY = 1600;
 const INSTANCE_ROUTE_PRIORITY_BASE = 2000;
 const DOMAIN_REDIRECT_ROUTER_PRIORITY = 10_000;
+const GLOBAL_REDIRECT_ROUTER_PRIORITY = 11_000;
 
 function buildMiddlewareNames(settings: AppSettings, extras: string[] = [], includeAuth = true, authEnabled = false) {
   const names = [...extras];
@@ -126,6 +127,21 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
     };
   }
 
+  middlewares["clawject-https-redirect"] = {
+    redirectScheme: {
+      scheme: "https",
+      permanent: true,
+    },
+  };
+
+  routers["clawject-https-redirect"] = {
+    entryPoints: ["web"],
+    middlewares: buildMiddlewareNames(settings, ["clawject-https-redirect"], false, authEnabled),
+    priority: GLOBAL_REDIRECT_ROUTER_PRIORITY,
+    rule: "PathPrefix(`/`) && !PathPrefix(`/.well-known/acme-challenge/`)",
+    service: "clawject-dashboard",
+  };
+
   if (setupMode) {
     routers["clawject-dashboard-setup"] = {
       entryPoints: ["web"],
@@ -188,6 +204,15 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
       service: "clawject-dashboard",
     };
 
+    routers["clawject-dashboard-login-secure"] = {
+      entryPoints: ["websecure"],
+      ...(loginMiddlewares ? { middlewares: loginMiddlewares } : {}),
+      priority: DASHBOARD_LOGIN_ROUTER_PRIORITY,
+      rule: buildLoginDashboardRule(),
+      service: "clawject-dashboard",
+      tls: buildBootstrapTlsConfig(),
+    };
+
     routers["clawject-dashboard"] = {
       entryPoints: ["web"],
       ...(routerMiddlewares ? { middlewares: routerMiddlewares } : {}),
@@ -196,12 +221,30 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
       service: "clawject-dashboard",
     };
 
+    routers["clawject-dashboard-secure"] = {
+      entryPoints: ["websecure"],
+      ...(routerMiddlewares ? { middlewares: routerMiddlewares } : {}),
+      priority: DASHBOARD_ROUTER_PRIORITY,
+      rule: buildAppDashboardRule(),
+      service: "clawject-dashboard",
+      tls: buildBootstrapTlsConfig(),
+    };
+
     routers["clawject-api"] = {
       entryPoints: ["web"],
       ...(routerMiddlewares ? { middlewares: routerMiddlewares } : {}),
       priority: API_ROUTER_PRIORITY,
       rule: "PathPrefix(`/api`)",
       service: "clawject-api",
+    };
+
+    routers["clawject-api-secure"] = {
+      entryPoints: ["websecure"],
+      ...(routerMiddlewares ? { middlewares: routerMiddlewares } : {}),
+      priority: API_ROUTER_PRIORITY,
+      rule: "PathPrefix(`/api`)",
+      service: "clawject-api",
+      tls: buildBootstrapTlsConfig(),
     };
   }
 
@@ -213,16 +256,18 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
       rule: "PathPrefix(`/oauth2`)",
       service: "clawject-oauth2-proxy",
     };
+
+    routers["clawject-oauth2-secure"] = {
+      entryPoints: ["websecure"],
+      ...(buildMiddlewareNames(settings, [], false, authEnabled) ? { middlewares: buildMiddlewareNames(settings, [], false, authEnabled) } : {}),
+      priority: OAUTH2_ROUTER_PRIORITY,
+      rule: "PathPrefix(`/oauth2`)",
+      service: "clawject-oauth2-proxy",
+      tls: buildBootstrapTlsConfig(),
+    };
   }
 
   if (settings.customDomain) {
-    middlewares["clawject-https-redirect"] = {
-      redirectScheme: {
-        scheme: "https",
-        permanent: true,
-      },
-    };
-
     routers["clawject-domain-redirect"] = {
       entryPoints: ["web"],
       middlewares: buildMiddlewareNames(settings, ["clawject-https-redirect"], false, authEnabled),
@@ -395,6 +440,15 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
           rule: `Host(\`${settings.customDomain}\`) && PathPrefix(\`${basePath}\`)`,
           service: key,
           tls: buildTlsConfig(),
+        };
+      } else {
+        routers[`${key}-secure`] = {
+          entryPoints: ["websecure"],
+          ...(instanceMiddlewares.length > 0 ? { middlewares: instanceMiddlewares } : {}),
+          priority: INSTANCE_ROUTE_PRIORITY_BASE + basePath.length,
+          rule: `PathPrefix(\`${basePath}\`)`,
+          service: key,
+          tls: buildBootstrapTlsConfig(),
         };
       }
     }
