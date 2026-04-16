@@ -1,0 +1,21 @@
+node_modules
+dist
+.DS_Store
+
+# Local environment and secret-bearing config
+.env
+.env.*
+!.env.example
+apps/*/.env
+apps/*/.env.*
+!apps/*/.env.example
+
+# Generated runtime data
+apps/api/data
+apps/api/dist
+apps/web/dist
+infra/traefik/acme
+infra/traefik/dynamic/*
+!infra/traefik/dynamic/.gitkeep
+
+examples

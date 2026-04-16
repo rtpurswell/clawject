@@ -1,0 +1,82 @@
+services:
+  traefik:
+    image: traefik:v3.1
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - ./infra/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./infra/traefik/dynamic:/etc/traefik/dynamic
+      - traefik-acme:/etc/traefik/acme
+    networks:
+      - clawject
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    restart: unless-stopped
+    command:
+      - --config=/config/oauth2-proxy.cfg
+    depends_on:
+      - traefik
+      - redis
+    volumes:
+      - ./apps/api/data:/config
+    networks:
+      - clawject
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - clawject
+
+  api:
+    build:
+      context: ./apps/api
+    env_file:
+      - ./apps/api/.env
+    environment:
+      PORT: 4000
+      DATA_DIR: /app/data
+      TRAEFIK_DYNAMIC_CONFIG_PATH: /etc/traefik/dynamic/openclaw-routes.yml
+      DOCKER_SOCKET_PATH: /var/run/docker.sock
+    volumes:
+      - ./apps/api/data:/app/data
+      - shared-skills:/app/shared-skills
+      - ./infra/traefik/dynamic:/etc/traefik/dynamic
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - clawject
+
+  web:
+    build:
+      context: ./apps/web
+    env_file:
+      - ./apps/web/.env
+    depends_on:
+      - api
+    networks:
+      - clawject
+
+networks:
+  clawject:
+    external: true
+    name: clawject
+
+volumes:
+  redis-data:
+    name: clawject-redis-data
+  shared-skills:
+    name: clawject-shared-skills
+  traefik-acme:
+    name: clawject-traefik-acme
+    external: true
