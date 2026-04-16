@@ -29,6 +29,21 @@ const skillNameSchema = z.string()
   .max(120)
   .refine((value) => !/[\/\\\0]/.test(value), "Skill names cannot contain slashes.");
 
+const sharedSkillDirectoryNameSchema = z.string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[a-z0-9](?:[a-z0-9._-]{0,118}[a-z0-9])?$/i, "Shared skill directories must use only letters, numbers, dots, underscores, and hyphens.")
+  .refine((value) => value !== "." && value !== "..", "Shared skill directories cannot be . or ..")
+  .refine((value) => !value.includes(".."), "Shared skill directories cannot contain ..");
+
+const legacySharedSkillDirectoryNameSchema = z.string()
+  .trim()
+  .min(1)
+  .max(120)
+  .refine((value) => !/[\/\\\0]/.test(value), "Shared skill directories cannot contain slashes.")
+  .refine((value) => value !== "." && value !== "..", "Shared skill directories cannot be . or ..");
+
 export const createSharedSkillSchema = z.object({
   name: skillNameSchema,
   description: z.string().trim().max(500).optional(),
@@ -43,12 +58,34 @@ function slugifySkillName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
+function toSafeSkillDirectoryName(value: string) {
+  const directoryName = slugifySkillName(value);
+
+  if (!directoryName) {
+    throw new Error("Skill name must contain letters or numbers.");
+  }
+
+  return sharedSkillDirectoryNameSchema.parse(directoryName);
+}
+
 async function ensureSharedSkillsDirectory() {
   await fs.mkdir(env.SHARED_SKILLS_API_PATH, { recursive: true });
 }
 
+function shellQuote(value: string) {
+  return `'${value.replace(/'/g, `'\"'\"'`)}'`;
+}
+
 function toSkillDirectoryPath(directoryName: string) {
-  return path.join(env.SHARED_SKILLS_API_PATH, directoryName);
+  const basePath = path.resolve(env.SHARED_SKILLS_API_PATH);
+  const safeDirectoryName = legacySharedSkillDirectoryNameSchema.parse(directoryName);
+  const targetPath = path.resolve(basePath, safeDirectoryName);
+
+  if (!targetPath.startsWith(`${basePath}${path.sep}`)) {
+    throw new Error(`Shared skill directory resolves outside the shared skills path: ${directoryName}`);
+  }
+
+  return targetPath;
 }
 
 function getSharedSkillMount(instance: OpenClawInstance) {
@@ -164,6 +201,15 @@ async function assertUniqueSkillName(name: string, skillIdToIgnore?: string) {
   }
 }
 
+async function assertUniqueSkillDirectoryName(directoryName: string, skillIdToIgnore?: string) {
+  const skills = await listStoredSharedSkills();
+  const existing = skills.find((skill) => skill.directoryName === directoryName && skill.id !== skillIdToIgnore);
+
+  if (existing) {
+    throw new Error(`A shared skill already uses the directory "${directoryName}".`);
+  }
+}
+
 function mapSkillSummary(
   skill: SharedSkill,
   assignmentMap: Map<string, string[]>,
@@ -188,10 +234,10 @@ export async function listSharedSkills() {
 
   return Promise.all(
     skills.map(async (skill) => {
-      const directoryPath = toSkillDirectoryPath(skill.directoryName);
       let exists = true;
 
       try {
+        const directoryPath = toSkillDirectoryPath(skill.directoryName);
         await fs.access(directoryPath);
       } catch {
         exists = false;
@@ -211,11 +257,13 @@ export async function createSharedSkill(input: z.infer<typeof createSharedSkillS
   }
 
   const now = new Date().toISOString();
+  const directoryName = toSafeSkillDirectoryName(input.name);
+  await assertUniqueSkillDirectoryName(directoryName);
   const skill: SharedSkill = {
     id: uuid(),
     slug: slugifySkillName(input.name),
     name: input.name,
-    directoryName: input.name,
+    directoryName,
     description: input.description ?? null,
     createdAt: now,
     updatedAt: now,
@@ -237,7 +285,8 @@ export async function updateSharedSkill(skillId: string, input: z.infer<typeof u
 
   await assertUniqueSkillName(input.name, skill.id);
 
-  const nextDirectory = input.name;
+  const nextDirectory = toSafeSkillDirectoryName(input.name);
+  await assertUniqueSkillDirectoryName(nextDirectory, skill.id);
   const previousDirectoryPath = toSkillDirectoryPath(skill.directoryName);
   const nextDirectoryPath = toSkillDirectoryPath(nextDirectory);
 
@@ -373,12 +422,17 @@ export async function syncInstanceSkillLinks(instance: OpenClawInstance) {
     );
   }
 
-  const sharedTargets = assignedSkills.map((skill) => `${env.SHARED_SKILLS_MOUNT_PATH}/${skill.directoryName}`);
+  const skillsDir = `${getOpenClawHomeForMountTarget(stateVolume.target)}/workspace/skills`;
+  const assignedSkillDirectories = assignedSkills.map((skill) => ({
+    skill,
+    directoryName: legacySharedSkillDirectoryNameSchema.parse(skill.directoryName),
+  }));
+  const sharedTargets = assignedSkillDirectories.map(({ directoryName }) => `${env.SHARED_SKILLS_MOUNT_PATH}/${directoryName}`);
   const missingTargets: string[] = [];
 
-  for (const skill of assignedSkills) {
+  for (const { skill, directoryName } of assignedSkillDirectories) {
     try {
-      await fs.access(toSkillDirectoryPath(skill.directoryName));
+      await fs.access(toSkillDirectoryPath(directoryName));
     } catch {
       missingTargets.push(skill.name);
     }
@@ -390,9 +444,9 @@ export async function syncInstanceSkillLinks(instance: OpenClawInstance) {
 
   const scriptLines = [
     "set -eu",
-    `state_root='${stateVolume.target}'`,
-    `skills_dir='${getOpenClawHomeForMountTarget(stateVolume.target)}/workspace/skills'`,
-    `shared_root='${env.SHARED_SKILLS_MOUNT_PATH}'`,
+    `state_root=${shellQuote(stateVolume.target)}`,
+    `skills_dir=${shellQuote(skillsDir)}`,
+    `shared_root=${shellQuote(env.SHARED_SKILLS_MOUNT_PATH)}`,
     `mkdir -p "$skills_dir"`,
     `find "$skills_dir" -mindepth 1 -maxdepth 1 -type l | while read -r entry; do`,
     `  target="$(readlink "$entry" || true)"`,
@@ -400,10 +454,11 @@ export async function syncInstanceSkillLinks(instance: OpenClawInstance) {
     `    "$shared_root"/*) rm -f "$entry" ;;`,
     `  esac`,
     `done`,
-    ...assignedSkills.flatMap((skill, index) => [
-      `target_${index}='${sharedTargets[index]}'`,
+    ...assignedSkillDirectories.flatMap(({ directoryName }, index) => [
+      `target_${index}=${shellQuote(sharedTargets[index])}`,
+      `link_${index}=${shellQuote(`${skillsDir}/${directoryName}`)}`,
       `[ -d "$target_${index}" ] || { echo "Missing shared skill directory: $target_${index}" >&2; exit 1; }`,
-      `ln -sfn "$target_${index}" "$skills_dir/${skill.directoryName}"`,
+      `ln -sfn "$target_${index}" "$link_${index}"`,
     ]),
     `chown -R node:node "$state_root"`,
     `chmod -R u+rwX,g+rwX "$state_root"`,
