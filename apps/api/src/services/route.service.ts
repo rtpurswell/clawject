@@ -23,6 +23,10 @@ function instanceDashboardAuthzMiddlewareKey(instance: OpenClawInstance) {
   return `clawject-instance-authz-${instance.id.slice(0, 8)}`;
 }
 
+function customRouteCorsMiddlewareKey(instance: OpenClawInstance, access: InstanceExternalAccess) {
+  return `clawject-route-cors-${instance.id.slice(0, 8)}-${access.id.slice(0, 8)}`;
+}
+
 function buildBasePath(instanceId: string, subPath: string) {
   return `/${instanceId}/${subPath}`;
 }
@@ -78,7 +82,23 @@ function buildAppDashboardRule() {
   return "PathPrefix(`/`) && !PathPrefix(`/setup`) && !PathPrefix(`/login`)";
 }
 
-function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings): TraefikHttpConfig {
+function buildCustomRouteCorsMiddleware(access: InstanceExternalAccess) {
+  if (access.kind !== "custom" || !access.allowedOrigins?.length) {
+    return null;
+  }
+
+  return {
+    headers: {
+      accessControlAllowCredentials: true,
+      accessControlAllowHeaders: ["*"],
+      accessControlAllowMethods: ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"],
+      accessControlAllowOriginList: access.allowedOrigins,
+      addVaryHeader: true,
+    },
+  };
+}
+
+export function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings): TraefikHttpConfig {
   const authEnabled = settings.auth.configured && settings.auth.clientSecretConfigured;
   const setupMode = !authEnabled;
   const middlewares: Record<string, unknown> = {};
@@ -404,6 +424,7 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
         ...(routerMiddlewares ?? []),
         ...(authEnabled && access.kind === "dashboard" ? [instanceDashboardAuthzMiddlewareKey(instance)] : []),
       ];
+      const customRouteCorsMiddleware = buildCustomRouteCorsMiddleware(access);
 
       if (authEnabled && access.kind === "dashboard") {
         middlewares[instanceDashboardAuthzMiddlewareKey(instance)] = {
@@ -412,6 +433,12 @@ function buildTraefikConfig(instances: OpenClawInstance[], settings: AppSettings
             trustForwardHeader: true,
           },
         };
+      }
+
+      if (customRouteCorsMiddleware) {
+        const corsMiddlewareKey = customRouteCorsMiddlewareKey(instance, access);
+        middlewares[corsMiddlewareKey] = customRouteCorsMiddleware;
+        instanceMiddlewares.push(corsMiddlewareKey);
       }
 
       routers[key] = {

@@ -6,9 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
-    "test:e2e": "tsx tests/e2e/api.e2e.ts",
-    "test:e2e:deploy": "tsx tests/e2e/api.e2e.ts --deploy"
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "adm-zip": "^0.5.17",
@@ -16,6 +14,7 @@
     "dockerode": "^4.0.5",
     "express": "^4.19.2",
     "express-async-errors": "^3.1.1",
+    "helmet": "^8.1.0",
     "morgan": "^1.10.0",
     "multer": "^2.1.1",
     "sql.js": "^1.13.0",

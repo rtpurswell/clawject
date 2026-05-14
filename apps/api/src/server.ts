@@ -1,6 +1,7 @@
 import "express-async-errors";
 import cors from "cors";
 import express from "express";
+import helmet from "helmet";
 import http from "node:http";
 import morgan from "morgan";
 import { ZodError } from "zod";
@@ -28,6 +29,7 @@ import { registerShellServer } from "./services/shell.service.js";
 const app = express();
 
 app.set("trust proxy", 1);
+app.use(helmet());
 app.use(cors(createCorsOptions()));
 app.use(express.json());
 app.use(morgan("dev"));
