@@ -7,12 +7,18 @@
     "apps/web"
   ],
   "scripts": {
+    "setup": "npm install && npm run deploy",
     "dev": "npm-run-all --parallel dev:api dev:web",
     "dev:api": "npm --workspace apps/api run dev",
     "dev:web": "npm --workspace apps/web run dev",
     "build": "npm-run-all build:api build:web",
     "build:api": "npm --workspace apps/api run build",
     "build:web": "npm --workspace apps/web run build",
+    "deploy": "bash ./scripts/deploy.sh",
+    "deploy:local": "bash ./scripts/deploy.sh",
+    "deploy:reset": "bash ./scripts/deploy.sh --reset-all",
+    "deploy:remote": "bash ./scripts/remote-deploy.sh",
+    "deploy:remote:reset": "bash ./scripts/remote-deploy.sh --reset-all",
     "test:api:e2e": "npm --workspace apps/api run test:e2e",
     "test:api:e2e:deploy": "npm --workspace apps/api run test:e2e:deploy"
   },

@@ -21,10 +21,18 @@ Clawject is a control plane for running and managing multiple OpenClaw instances
 
 ## Getting started
 
+For a fresh local install and Docker deployment, run:
+
+`npm run setup`
+
+This installs npm dependencies, creates missing local env files, verifies Docker and Docker Compose, and starts the stack.
+
+Manual setup is still available if you want each step separately:
+
 1. Copy `apps/api/.env.example` to `apps/api/.env`
 2. Copy `apps/web/.env.example` to `apps/web/.env`
 3. Install dependencies with `npm install`
-4. Start the stack with `docker compose up --build`
+4. Start the stack with `npm run deploy`
 
 On first load, Clawject exposes only the OAuth setup flow. The web UI will walk you through the OIDC issuer, client ID, client secret, callback URL, and allowed domains, then generate the proxy config and turn auth on. Once OAuth is configured, the full app is exposed behind sign-in.
 
@@ -48,13 +56,21 @@ For local app-only development:
 
 ## Deployment
 
-Run:
+For a local Docker deployment, run:
 
-`./scripts/deploy.sh`
+`npm run deploy`
 
 For a full clean redeploy that wipes Clawject state first:
 
-`./scripts/deploy.sh --reset-all`
+`npm run deploy:reset`
+
+For remote deployment through SSH, run:
+
+`npm run deploy:remote`
+
+For a full clean remote redeploy:
+
+`npm run deploy:remote:reset`
 
 Defaults:
 
